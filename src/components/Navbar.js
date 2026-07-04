@@ -2,13 +2,14 @@ import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 
-export default function Navbar({ navigation }) {
+export default function Navbar({ navigation, route }) {
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
+  const title = route?.name === "App" ? route.params?.name : "AlIhya";
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 10 }]}>
-      <Text style={styles.brand}>AlIhya</Text>
+      <Text style={styles.brand}>{title}</Text>
 
       <View style={styles.right}>
         <Text style={styles.username}>{user?.username}</Text>
