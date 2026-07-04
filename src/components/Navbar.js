@@ -1,25 +1,46 @@
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { useState } from "react";
+import { View, Text, Pressable, StyleSheet, Modal } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 
 export default function Navbar({ navigation, route }) {
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
+  const [menuOpen, setMenuOpen] = useState(false);
   const title = route?.name === "App" ? route.params?.name : "AlIhya";
+
+  const closeMenu = () => setMenuOpen(false);
+
+  const goHome = () => {
+    closeMenu();
+    navigation.navigate("Dashboard");
+  };
+
+  const handleLogout = () => {
+    closeMenu();
+    logout();
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + 10 }]}>
       <Text style={styles.brand}>{title}</Text>
 
-      <View style={styles.right}>
-        <Text style={styles.username}>{user?.username}</Text>
-        <Pressable onPress={() => navigation.navigate("Dashboard")}>
-          <Text style={styles.link}>Home</Text>
+      <Pressable onPress={() => setMenuOpen(true)}>
+        <Text style={styles.username}>{user?.username} ▾</Text>
+      </Pressable>
+
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeMenu}>
+        <Pressable style={styles.backdrop} onPress={closeMenu}>
+          <View style={[styles.menu, { top: insets.top + 46 }]}>
+            <Pressable style={styles.menuItem} onPress={goHome}>
+              <Text style={styles.link}>Home</Text>
+            </Pressable>
+            <Pressable style={styles.menuItem} onPress={handleLogout}>
+              <Text style={styles.logoutLink}>Logout</Text>
+            </Pressable>
+          </View>
         </Pressable>
-        <Pressable onPress={logout}>
-          <Text style={styles.logoutLink}>Logout</Text>
-        </Pressable>
-      </View>
+      </Modal>
     </View>
   );
 }
@@ -39,15 +60,32 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
   },
-  right: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-  },
   username: {
     fontSize: 14,
     fontWeight: "600",
     color: "#374151",
+  },
+  backdrop: {
+    flex: 1,
+  },
+  menu: {
+    position: "absolute",
+    right: 16,
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    paddingVertical: 4,
+    minWidth: 120,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  menuItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   link: {
     color: "#2563eb",

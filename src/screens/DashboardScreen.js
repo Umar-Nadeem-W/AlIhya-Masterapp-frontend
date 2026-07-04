@@ -26,7 +26,7 @@ export default function DashboardScreen({ navigation }) {
       <FlatList
         data={filteredApps}
         keyExtractor={(item) => item.slug}
-        numColumns={2}
+        numColumns={4}
         columnWrapperStyle={styles.row}
         contentContainerStyle={styles.list}
         ListEmptyComponent={<Text style={styles.empty}>No apps match your search.</Text>}
@@ -58,14 +58,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   list: { paddingBottom: 24 },
-  row: { gap: 12 },
+  row: { gap: 10, justifyContent: "flex-start" },
   empty: { color: "#6b7280", marginTop: 40, textAlign: "center" },
   card: {
-    flex: 1,
+    width: "23%",
     backgroundColor: "#f3f4f6",
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
+    borderRadius: 10,
+    padding: 8,
+    marginBottom: 10,
     alignItems: "center",
   },
   imagePlaceholder: {
@@ -75,8 +75,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
+    marginBottom: 6,
   },
-  imagePlaceholderText: { fontSize: 32 },
-  cardTitle: { fontSize: 15, fontWeight: "600", textAlign: "center" },
+  imagePlaceholderText: { fontSize: 22 },
+  cardTitle: { fontSize: 12, fontWeight: "600", textAlign: "center" },
 });
