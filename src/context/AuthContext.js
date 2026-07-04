@@ -1,8 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import client, { TOKEN_KEY } from "../api/client";
+import { TOKEN_KEY } from "../api/client";
 
 const USER_KEY = "master_app_user";
+
+// TODO: replace with a real POST /api/auth/login call once the backend
+// schema/auth is wired back up.
+const HARDCODED_USERNAME = "Umar";
+const HARDCODED_PASSWORD = "123";
 
 const AuthContext = createContext(null);
 
@@ -24,10 +29,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (username, password) => {
-    const { data } = await client.post("/api/auth/login", { username, password });
-    await AsyncStorage.setItem(TOKEN_KEY, data.token);
-    await AsyncStorage.setItem(USER_KEY, JSON.stringify(data.user));
-    setUser(data.user);
+    if (username !== HARDCODED_USERNAME || password !== HARDCODED_PASSWORD) {
+      throw new Error("Invalid username or password");
+    }
+    const loggedInUser = { username: HARDCODED_USERNAME };
+    await AsyncStorage.setItem(TOKEN_KEY, "dev-hardcoded-token");
+    await AsyncStorage.setItem(USER_KEY, JSON.stringify(loggedInUser));
+    setUser(loggedInUser);
   };
 
   const logout = async () => {

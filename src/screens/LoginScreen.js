@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import { useAuth } from "../context/AuthContext";
 
 export default function LoginScreen() {
@@ -15,15 +15,19 @@ export default function LoginScreen() {
     try {
       await login(username.trim(), password);
     } catch (err) {
-      setError(err.response?.data?.error || "Unable to log in. Please try again.");
+      setError(err.message || "Unable to log in. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleForgotPassword = () => {
+    Alert.alert("Forgot Password", "This isn't set up yet — check back soon.");
+  };
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Master App</Text>
+      <Text style={styles.schoolName}>AlIhya</Text>
 
       <TextInput
         style={styles.input}
@@ -41,6 +45,10 @@ export default function LoginScreen() {
         onChangeText={setPassword}
         onSubmitEditing={handleSubmit}
       />
+
+      <Pressable onPress={handleForgotPassword} style={styles.forgotLink}>
+        <Text style={styles.forgotLinkText}>Forgot Password?</Text>
+      </Pressable>
 
       {error && <Text style={styles.error}>{error}</Text>}
 
@@ -68,8 +76,8 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  title: {
-    fontSize: 28,
+  schoolName: {
+    fontSize: 32,
     fontWeight: "700",
     marginBottom: 32,
     textAlign: "center",
@@ -82,6 +90,14 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 12,
     fontSize: 16,
+  },
+  forgotLink: {
+    alignSelf: "flex-end",
+    marginBottom: 16,
+  },
+  forgotLinkText: {
+    color: "#2563eb",
+    fontSize: 14,
   },
   button: {
     backgroundColor: "#2563eb",

@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useAuth } from "../context/AuthContext";
 import LoginScreen from "../screens/LoginScreen";
 import DashboardScreen from "../screens/DashboardScreen";
-import AppScreen from "../screens/AppScreen";
+import Navbar from "../components/Navbar";
 
 const Stack = createNativeStackNavigator();
 
@@ -21,12 +21,9 @@ export default function RootNavigator() {
 
   return (
     <NavigationContainer>
-      <Stack.Navigator>
+      <Stack.Navigator screenOptions={{ header: (props) => <Navbar {...props} /> }}>
         {user ? (
-          <>
-            <Stack.Screen name="Dashboard" component={DashboardScreen} options={{ title: "Dashboard" }} />
-            <Stack.Screen name="App" component={AppScreen} options={({ route }) => ({ title: route.params.name })} />
-          </>
+          <Stack.Screen name="Dashboard" component={DashboardScreen} />
         ) : (
           <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
         )}
