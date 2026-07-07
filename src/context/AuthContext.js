@@ -5,9 +5,14 @@ import { TOKEN_KEY } from "../api/client";
 const USER_KEY = "master_app_user";
 
 // TODO: replace with a real POST /api/auth/login call once the backend
-// schema/auth is wired back up.
-const HARDCODED_USERNAME = "Umar";
-const HARDCODED_PASSWORD = "123";
+// schema/auth is wired back up. Until then, these test accounts map a
+// username/password to one of the four roles.
+const TEST_ACCOUNTS = [
+  { username: "Student_test", password: "123s", role: "student" },
+  { username: "Teacher_test", password: "123t", role: "teacher" },
+  { username: "Editor_test", password: "123e", role: "editor" },
+  { username: "Admin_test", password: "123a", role: "admin" },
+];
 
 const AuthContext = createContext(null);
 
@@ -29,10 +34,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (username, password) => {
-    if (username !== HARDCODED_USERNAME || password !== HARDCODED_PASSWORD) {
+    const match = TEST_ACCOUNTS.find(
+      (a) => a.username === username && a.password === password
+    );
+    if (!match) {
       throw new Error("Invalid username or password");
     }
-    const loggedInUser = { username: HARDCODED_USERNAME };
+    const loggedInUser = { username: match.username, role: match.role };
     await AsyncStorage.setItem(TOKEN_KEY, "dev-hardcoded-token");
     await AsyncStorage.setItem(USER_KEY, JSON.stringify(loggedInUser));
     setUser(loggedInUser);

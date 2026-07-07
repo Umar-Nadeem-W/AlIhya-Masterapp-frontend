@@ -32,6 +32,11 @@ export default function Navbar({ navigation, route }) {
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={closeMenu}>
         <Pressable style={styles.backdrop} onPress={closeMenu}>
           <View style={[styles.menu, { top: insets.top + 46 }]}>
+            <View style={styles.roleRow}>
+              <Text style={styles.roleLabel}>Role</Text>
+              <Text style={styles.roleValue}>{user?.role}</Text>
+            </View>
+            <View style={styles.divider} />
             <Pressable style={styles.menuItem} onPress={goHome}>
               <Text style={styles.link}>Home</Text>
             </Pressable>
@@ -82,6 +87,28 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
+  },
+  roleRow: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  roleLabel: {
+    fontSize: 11,
+    color: "#9ca3af",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  roleValue: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#374151",
+    textTransform: "capitalize",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#e5e7eb",
+    marginVertical: 4,
   },
   menuItem: {
     paddingHorizontal: 16,
