@@ -1,19 +1,21 @@
 import { useMemo, useState } from "react";
-import { View, Text, TextInput, FlatList, Pressable, StyleSheet, Alert } from "react-native";
+import { View, Text, TextInput, FlatList, Pressable, StyleSheet } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { useAuth } from "../../context/AuthContext";
+import { useTemplates } from "./TemplatesContext";
 
 // Math Workbooks — editor view.
-// Templates are held in local state for now (no backend yet); the add flow
-// picks a PDF, and each template preview has Edit / Delete actions.
-export default function MathWorkbooksScreen() {
+// Uploading a PDF creates a draft template (in the in-memory store standing in
+// for the Templates table) and opens the editor. Each template preview has
+// Edit / Delete actions.
+export default function MathWorkbooksScreen({ navigation }) {
   const { user } = useAuth();
+  const { templates, createDraft, deleteTemplate } = useTemplates();
   const [query, setQuery] = useState("");
-  const [templates, setTemplates] = useState([]);
 
   const filteredTemplates = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return templates.filter((t) => t.name.toLowerCase().includes(q));
+    return templates.filter((t) => (t.name || t.pdf_name || "").toLowerCase().includes(q));
   }, [templates, query]);
 
   const handleAddTemplate = async () => {
@@ -24,19 +26,12 @@ export default function MathWorkbooksScreen() {
     if (result.canceled) return;
 
     const file = result.assets[0];
-    setTemplates((prev) => [
-      ...prev,
-      { id: `${Date.now()}`, name: file.name, uri: file.uri },
-    ]);
+    const id = createDraft({ pdfName: file.name, pdfUri: file.uri, editorId: user?.username });
+    navigation.navigate("TemplateEditor", { templateId: id });
   };
 
-  const handleEdit = (template) => {
-    // TODO: real edit flow (rename, replace PDF, edit bounding boxes) once the backend is wired.
-    Alert.alert("Edit template", `Editing "${template.name}" isn't wired up yet.`);
-  };
-
-  const handleDelete = (template) => {
-    setTemplates((prev) => prev.filter((t) => t.id !== template.id));
+  const openEditor = (template) => {
+    navigation.navigate("TemplateEditor", { templateId: template.template_id });
   };
 
   // Only the editor view is built for now.
@@ -66,7 +61,7 @@ export default function MathWorkbooksScreen() {
 
       <FlatList
         data={filteredTemplates}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => `${item.template_id}`}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           <Text style={styles.empty}>
@@ -80,14 +75,21 @@ export default function MathWorkbooksScreen() {
             <View style={styles.templatePreview}>
               <Text style={styles.templateIcon}>📄</Text>
             </View>
-            <Text style={styles.templateName} numberOfLines={1}>
-              {item.name}
-            </Text>
+            <View style={styles.templateInfo}>
+              <Text style={styles.templateName} numberOfLines={1}>
+                {item.name || item.pdf_name || "Untitled template"}
+              </Text>
+              <View style={[styles.statusPill, item.status === "published" ? styles.publishedPill : styles.draftPill]}>
+                <Text style={[styles.statusText, item.status === "published" ? styles.publishedText : styles.draftText]}>
+                  {item.status}
+                </Text>
+              </View>
+            </View>
             <View style={styles.templateActions}>
-              <Pressable style={styles.actionButton} onPress={() => handleEdit(item)}>
+              <Pressable style={styles.actionButton} onPress={() => openEditor(item)}>
                 <Text style={styles.editText}>Edit</Text>
               </Pressable>
-              <Pressable style={styles.actionButton} onPress={() => handleDelete(item)}>
+              <Pressable style={styles.actionButton} onPress={() => deleteTemplate(item.template_id)}>
                 <Text style={styles.deleteText}>Delete</Text>
               </Pressable>
             </View>
@@ -146,7 +148,20 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   templateIcon: { fontSize: 22 },
-  templateName: { flex: 1, fontSize: 15, fontWeight: "600", color: "#111827" },
+  templateInfo: { flex: 1 },
+  templateName: { fontSize: 15, fontWeight: "600", color: "#111827" },
+  statusPill: {
+    alignSelf: "flex-start",
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    marginTop: 4,
+  },
+  draftPill: { backgroundColor: "#fef3c7" },
+  publishedPill: { backgroundColor: "#dcfce7" },
+  statusText: { fontSize: 11, fontWeight: "600", textTransform: "capitalize" },
+  draftText: { color: "#92400e" },
+  publishedText: { color: "#166534" },
   templateActions: { flexDirection: "row", gap: 8 },
   actionButton: { paddingHorizontal: 10, paddingVertical: 6 },
   editText: { color: "#2563eb", fontWeight: "600" },

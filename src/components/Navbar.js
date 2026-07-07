@@ -7,7 +7,9 @@ export default function Navbar({ navigation, route }) {
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
-  const title = route?.name === "App" ? route.params?.name : "AlIhya";
+  let title = "AlIhya";
+  if (route?.name === "App") title = route.params?.name;
+  else if (route?.name === "TemplateEditor") title = "Edit Template";
 
   const closeMenu = () => setMenuOpen(false);
 
