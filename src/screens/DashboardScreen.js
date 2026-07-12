@@ -1,16 +1,21 @@
 import { useMemo, useState } from "react";
 import { View, Text, TextInput, FlatList, Pressable, StyleSheet } from "react-native";
-import { APPS } from "../data/apps";
+import { useAuth } from "../context/AuthContext";
+
+// "Math Workbooks" -> "math-workbooks" so cards route to the app registry.
+const slugify = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 export default function DashboardScreen({ navigation }) {
+  const { apps } = useAuth();
   const [query, setQuery] = useState("");
 
   const filteredApps = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return APPS.filter((app) => app.name.toLowerCase().includes(q)).sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-  }, [query]);
+    return apps
+      .filter((app) => app.app_name.toLowerCase().includes(q))
+      .map((app) => ({ name: app.app_name, slug: slugify(app.app_name), role: app.role_name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [apps, query]);
 
   return (
     <View style={styles.container}>
@@ -29,7 +34,11 @@ export default function DashboardScreen({ navigation }) {
         numColumns={4}
         columnWrapperStyle={styles.row}
         contentContainerStyle={styles.list}
-        ListEmptyComponent={<Text style={styles.empty}>No apps match your search.</Text>}
+        ListEmptyComponent={
+          <Text style={styles.empty}>
+            {apps.length === 0 ? "No apps available for your account yet." : "No apps match your search."}
+          </Text>
+        }
         renderItem={({ item }) => (
           <Pressable
             style={styles.card}

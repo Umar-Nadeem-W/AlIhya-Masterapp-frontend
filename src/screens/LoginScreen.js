@@ -15,7 +15,7 @@ export default function LoginScreen() {
     try {
       await login(username.trim(), password);
     } catch (err) {
-      setError(err.message || "Unable to log in. Please try again.");
+      setError(err.response?.data?.error || err.message || "Unable to log in. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
