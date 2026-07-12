@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, useWindowDimensions } from "react-native";
 import BoxCanvas from "./BoxCanvas";
 import { getTemplate, updateTemplate, saveAnswers, listBooks, pageImageUrl } from "./api";
 
@@ -24,6 +24,8 @@ function toEditorBoxes(bounding, answers, startUid) {
 
 export default function TemplateEditorScreen({ route, navigation }) {
   const { templateId } = route.params;
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
   const uidRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
@@ -227,18 +229,24 @@ export default function TemplateEditorScreen({ route, navigation }) {
           : "Pan: drag empty space to lasso-select, drag a selected box to move the group."}
       </Text>
 
-      <BoxCanvas
-        imageUri={pageImageUrl(templateId, page)}
-        boxes={canvasBoxes}
-        mode={tool}
-        onCreate={tool === "draw" ? createBox : undefined}
-        onChange={setGeom}
-        onChangeMany={setGeomMany}
-        selectedIds={selectedIds}
-        onSelectIds={setSelectedIds}
-        ghostBoxes={gridGhosts}
-      />
+      <View style={[styles.cols, { flexDirection: wide ? "row" : "column" }]}>
+        {/* LEFT: the page + boxes */}
+        <View style={wide ? styles.leftCol : styles.fullW}>
+          <BoxCanvas
+            imageUri={pageImageUrl(templateId, page)}
+            boxes={canvasBoxes}
+            mode={tool}
+            onCreate={tool === "draw" ? createBox : undefined}
+            onChange={setGeom}
+            onChangeMany={setGeomMany}
+            selectedIds={selectedIds}
+            onSelectIds={setSelectedIds}
+            ghostBoxes={gridGhosts}
+          />
+        </View>
 
+        {/* RIGHT: all the controls */}
+        <View style={wide ? styles.rightCol : styles.fullW}>
       {/* ── Box actions ── */}
       <View style={styles.actionsRow}>
         <Pressable style={styles.smallBtn} onPress={copySelected} disabled={!selectedBoxes.length}><Text style={styles.smallBtnText}>Copy</Text></Pressable>
@@ -354,6 +362,8 @@ export default function TemplateEditorScreen({ route, navigation }) {
           <Text style={styles.pubBtnText}>{saving ? "…" : "Save and publish"}</Text>
         </Pressable>
       </View>
+        </View>
+      </View>
     </ScrollView>
   );
 }
@@ -362,6 +372,10 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, paddingBottom: 48 },
   centered: { flex: 1, alignItems: "center", justifyContent: "center" },
+  cols: { gap: 20, alignItems: "flex-start" },
+  leftCol: { flex: 1.3 },
+  rightCol: { flex: 1 },
+  fullW: { width: "100%" },
   metaRow: { flexDirection: "row", gap: 20, marginBottom: 12, flexWrap: "wrap" },
   metaItem: { gap: 4 },
   metaLabel: { fontSize: 11, color: "#9ca3af", textTransform: "uppercase", letterSpacing: 0.5 },
