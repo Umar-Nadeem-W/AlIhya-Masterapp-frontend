@@ -131,9 +131,12 @@ export default function TemplateEditorScreen({ route, navigation }) {
     return cells;
   }, [singleSel, grid, page]);
 
+  // Grid-split produces auto-numbered ANSWER boxes (ans_1, ans_2, …) — the common
+  // case (splitting an answer column). Metadata fields are unique, so they aren't
+  // gridded; reclassify individual boxes afterward if needed.
   const makeGrid = () => {
     if (!gridGhosts.length || !singleSel) return;
-    const created = gridGhosts.map((c) => ({ uid: newUid(), page: singleSel.page, ...c, kind: singleSel.kind, metaKey: null, answer: "" }));
+    const created = gridGhosts.map((c) => ({ uid: newUid(), page: singleSel.page, ...c, kind: "answer", metaKey: null, answer: "" }));
     setBoxes((p) => [...p.filter((b) => b.uid !== singleSel.uid), ...created]);
     setSelectedIds(created.map((b) => b.uid));
   };
@@ -257,7 +260,7 @@ export default function TemplateEditorScreen({ route, navigation }) {
       {/* ── Grid ── */}
       <View style={styles.block}>
         <Text style={styles.blockTitle}>Grid tool</Text>
-        <Text style={styles.muted}>Select one box as the anchor, then split it into a grid.</Text>
+        <Text style={styles.muted}>Select one box as the anchor, then split it into a grid of numbered answer boxes (ans_1, ans_2…).</Text>
         <View style={styles.gridInputs}>
           {["rows", "cols"].map((k) => (
             <View key={k} style={styles.gridField}>
