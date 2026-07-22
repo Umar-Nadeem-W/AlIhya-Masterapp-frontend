@@ -4,6 +4,8 @@ import { useFocusEffect } from "@react-navigation/native";
 import * as DocumentPicker from "expo-document-picker";
 import { useAuth } from "../../context/AuthContext";
 import { listTemplates, createTemplate, deleteTemplate } from "./api";
+import StudentHub from "./StudentHub";
+import TeacherHub from "./TeacherHub";
 
 const APP_NAME = "Math Workbooks";
 
@@ -30,7 +32,8 @@ export default function MathWorkbooksScreen({ navigation }) {
   }, []);
 
   // Reload whenever the screen regains focus (e.g. returning from the editor).
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  // Only the editor view needs the templates list.
+  useFocusEffect(useCallback(() => { if (role === "editor") load(); }, [load, role]));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -61,6 +64,12 @@ export default function MathWorkbooksScreen({ navigation }) {
     }
   };
 
+  if (role === "student") {
+    return <StudentHub navigation={navigation} />;
+  }
+  if (role === "teacher" || role === "admin") {
+    return <TeacherHub navigation={navigation} />;
+  }
   if (role !== "editor") {
     return (
       <View style={styles.centered}>

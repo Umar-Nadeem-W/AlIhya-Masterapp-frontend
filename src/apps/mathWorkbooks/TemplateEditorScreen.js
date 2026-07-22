@@ -5,6 +5,16 @@ import { getTemplate, updateTemplate, saveAnswers, listBooks, pageImageUrl } fro
 
 const STANDARD_META = ["Written_student_name", "Written_Date", "Written_start_time", "Written_end_time"];
 const metaShort = (k) => (k || "").replace(/^Written_/, "").replace(/_/g, " ") || "metadata";
+const formatBook = (b) => `${b.book_id} — ${b.book_name}${b.author ? " — " + b.author : ""}`;
+const formatChapter = (c) => `${c.chapter_no} — ${c.topic_name}`;
+
+// "0015 00" -> "00:15:00" as the user types, digits only, capped at HH:MM:SS.
+const formatTargetTime = (raw) => {
+  const digits = raw.replace(/\D/g, "").slice(0, 6);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 6)].filter((p) => p !== "").join(":");
+};
+
+const clampGridSize = (n) => Math.max(1, Math.min(20, n));
 
 // Flatten the DB bounding_boxes ({metadata:{}, answer_boxes:{}}) into the
 // editor's working array, merging in each answer box's ground-truth answer.
@@ -38,18 +48,33 @@ export default function TemplateEditorScreen({ route, navigation }) {
   const [pdfPages, setPdfPages] = useState(1);
 
   const [name, setName] = useState("");
-  const [pageCount, setPageCount] = useState("");
   const [bookId, setBookId] = useState(null);
   const [bookName, setBookName] = useState("");
   const [books, setBooks] = useState([]);
   const [bookQuery, setBookQuery] = useState("");
   const [bookOpen, setBookOpen] = useState(false);
 
+  // Chapter -> Exercise -> Pages: each cascades from the one above (book ->
+  // chapter -> exercise -> pages), sourced from the selected book's `content`.
+  const [chapterNo, setChapterNo] = useState(null);
+  const [chapterOpen, setChapterOpen] = useState(false);
+  const [exerciseNo, setExerciseNo] = useState(null);
+  const [exerciseOpen, setExerciseOpen] = useState(false);
+  const [selectedPages, setSelectedPages] = useState([]);
+  const [pagesOpen, setPagesOpen] = useState(false);
+
+  const [targetTime, setTargetTime] = useState("");
+  const [markedOutOf, setMarkedOutOf] = useState("120");
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
+
   const [boxes, setBoxes] = useState([]);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState([]);
   const [tool, setTool] = useState("draw");
-  const [grid, setGrid] = useState({ rows: 5, cols: 1, gap: 0.12 });
+  // rows/cols are kept as raw strings (not clamped numbers) so the field can
+  // be freely backspaced/retyped; clampGridSize() is applied only where the
+  // value is actually used (gridGhosts, the Split button).
+  const [grid, setGrid] = useState({ rows: "1", cols: "1", gap: 0.12 });
   const clipboard = useRef(null);
 
   useEffect(() => {
@@ -62,9 +87,27 @@ export default function TemplateEditorScreen({ route, navigation }) {
         setEditorId(t.editor_id);
         setPdfPages(t.pdf_pages || 1);
         setName(t.name || "");
-        setPageCount(t.page_count != null ? `${t.page_count}` : "");
         setBookId(t.book_id ?? null);
-        setBookName(bookList.find((b) => b.book_id === t.book_id)?.book_name || "");
+        const matchedBook = bookList.find((b) => b.book_id === t.book_id);
+        setBookName(matchedBook ? formatBook(matchedBook) : "");
+
+        // Reconstruct the chapter/exercise/pages selection from the stored
+        // topic/exercise/page_no by matching them against the book's content.
+        // Falls back to "unselected" if they don't line up (e.g. legacy data
+        // typed before this cascading picker existed) rather than crashing.
+        const chaptersForBook = matchedBook?.content?.chapters ?? [];
+        const matchedChapter = chaptersForBook.find((c) => c.topic_name === t.topic) ?? null;
+        setChapterNo(matchedChapter?.chapter_no ?? null);
+        const exercisesForChapter = matchedChapter?.exercises ?? [];
+        const matchedExercise =
+          t.exercise != null ? exercisesForChapter.find((e) => Number(e.exercise_no) === Number(t.exercise)) ?? null : null;
+        setExerciseNo(matchedExercise?.exercise_no ?? null);
+        const pagesForExercise = matchedExercise?.pages ?? [];
+        const storedPages = Array.isArray(t.page_no) ? t.page_no : [];
+        setSelectedPages(storedPages.filter((p) => pagesForExercise.includes(p)));
+
+        setTargetTime(t.target_time || "");
+        setMarkedOutOf(t.marked_out_of != null ? `${Number(t.marked_out_of)}` : "120");
         const { boxes: eb, nextUid } = toEditorBoxes(t.bounding_boxes, t.answers, 0);
         uidRef.current = nextUid;
         setBoxes(eb);
@@ -82,6 +125,14 @@ export default function TemplateEditorScreen({ route, navigation }) {
     boxes.forEach((b) => { if (b.kind === "answer") { i += 1; map[b.uid] = i; } });
     return map;
   }, [boxes]);
+
+  // total_no_of_questions is never typed — it's always the current count of
+  // answer boxes drawn, so it can't drift out of sync with the actual layout.
+  const totalQuestions = useMemo(() => boxes.filter((b) => b.kind === "answer").length, [boxes]);
+
+  // points_per_question is never typed either — every question is worth an
+  // equal share of a 100-point correction score.
+  const pointsPerQuestion = totalQuestions > 0 ? 100 / totalQuestions : null;
 
   const labelFor = (b) =>
     b.kind === "answer" ? `ans_${answerIndex[b.uid]}` : b.kind === "metadata" ? metaShort(b.metaKey) : "?";
@@ -118,9 +169,11 @@ export default function TemplateEditorScreen({ route, navigation }) {
   };
 
   // ── grid split (anchor on single selected box) ──
+  const gridRows = clampGridSize(Number(grid.rows) || 1);
+  const gridCols = clampGridSize(Number(grid.cols) || 1);
   const gridGhosts = useMemo(() => {
     if (!singleSel || singleSel.page !== page) return [];
-    const { rows, cols, gap } = grid;
+    const rows = gridRows, cols = gridCols, gap = grid.gap;
     if (rows <= 1 && cols <= 1) return [];
     const cw = singleSel.w / cols, ch = singleSel.h / rows;
     const gx = gap * cw, gy = gap * ch;
@@ -129,7 +182,7 @@ export default function TemplateEditorScreen({ route, navigation }) {
       cells.push({ x: singleSel.x + j * cw + gx / 2, y: singleSel.y + i * ch + gy / 2, w: cw - gx, h: ch - gy });
     }
     return cells;
-  }, [singleSel, grid, page]);
+  }, [singleSel, gridRows, gridCols, grid.gap, page]);
 
   // Grid-split produces auto-numbered ANSWER boxes (ans_1, ans_2, …) — the common
   // case (splitting an answer column). Metadata fields are unique, so they aren't
@@ -139,6 +192,9 @@ export default function TemplateEditorScreen({ route, navigation }) {
     const created = gridGhosts.map((c) => ({ uid: newUid(), page: singleSel.page, ...c, kind: "answer", metaKey: null, answer: "" }));
     setBoxes((p) => [...p.filter((b) => b.uid !== singleSel.uid), ...created]);
     setSelectedIds(created.map((b) => b.uid));
+    // Reset back to 1×1 so the next split starts fresh rather than repeating
+    // whatever grid size was just used.
+    setGrid((g) => ({ ...g, rows: "1", cols: "1" }));
   };
 
   // web keyboard shortcuts
@@ -156,7 +212,31 @@ export default function TemplateEditorScreen({ route, navigation }) {
   });
 
   const filteredBooks = books.filter((b) => b.book_name.toLowerCase().includes(bookQuery.trim().toLowerCase()));
-  const selectBook = (b) => { setBookId(b.book_id); setBookName(b.book_name); setBookOpen(false); setBookQuery(""); };
+
+  // Cascading chapter -> exercise -> pages, sourced from the selected book's
+  // `content`. Reselecting a dropdown blanks everything below it.
+  const selectedBook = books.find((b) => b.book_id === bookId) || null;
+  const chapters = selectedBook?.content?.chapters ?? [];
+  const selectedChapter = chapters.find((c) => c.chapter_no === chapterNo) || null;
+  const exercisesForChapter = selectedChapter?.exercises ?? [];
+  const selectedExercise = exercisesForChapter.find((e) => e.exercise_no === exerciseNo) || null;
+  const availablePages = selectedExercise?.pages ?? [];
+
+  const selectBook = (b) => {
+    setBookId(b.book_id); setBookName(formatBook(b)); setBookOpen(false); setBookQuery("");
+    setChapterNo(null); setExerciseNo(null); setSelectedPages([]);
+  };
+  const selectChapter = (c) => {
+    setChapterNo(c.chapter_no); setChapterOpen(false);
+    setExerciseNo(null); setSelectedPages([]);
+  };
+  const selectExercise = (e) => {
+    setExerciseNo(e.exercise_no); setExerciseOpen(false);
+    setSelectedPages([]);
+  };
+  const togglePage = (p) => {
+    setSelectedPages((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p].sort((a, b) => a - b)));
+  };
 
   // ── save ──
   function buildBoundingBoxes() {
@@ -170,21 +250,39 @@ export default function TemplateEditorScreen({ route, navigation }) {
     return { bounding_boxes: { metadata, answer_boxes }, answer_content };
   }
 
+  // Everything the cascading picker + manual fields need before publishing.
+  const timeComplete = targetTime.replace(/\D/g, "").length === 6;
+  const missingFields = [
+    !name.trim() && "Name",
+    !pdfPages && "Page count (couldn't read the PDF)",
+    !bookId && "Book",
+    !selectedChapter && "Chapter",
+    !selectedExercise && "Exercise",
+    !selectedPages.length && "Page no.(s)",
+    !timeComplete && "Target time",
+    !markedOutOf.trim() && "Marked out of",
+  ].filter(Boolean);
+  const canPublish = missingFields.length === 0;
+
   async function save(publish) {
     setError(null);
-    if (publish) {
-      const missing = [];
-      if (!name.trim()) missing.push("Name");
-      if (!`${pageCount}`.trim()) missing.push("Page count");
-      if (!bookId) missing.push("Book");
-      if (missing.length) { setError(`Fill in these fields to publish: ${missing.join(", ")}.`); return; }
+    if (publish && missingFields.length) {
+      setError(`Fill in these fields to publish: ${missingFields.join(", ")}.`);
+      return;
     }
     setSaving(true);
     try {
       const { bounding_boxes, answer_content } = buildBoundingBoxes();
       await updateTemplate(templateId, {
-        name, page_count: pageCount === "" ? null : Number(pageCount),
-        book_id: bookId, bounding_boxes, status: publish ? "published" : "draft",
+        name, page_count: pdfPages, book_id: bookId, bounding_boxes,
+        status: publish ? "published" : "draft",
+        topic: selectedChapter ? selectedChapter.topic_name : null,
+        exercise: selectedExercise ? Number(selectedExercise.exercise_no) : null,
+        page_no: selectedPages.length ? selectedPages : null,
+        target_time: targetTime.trim() === "" ? null : targetTime,
+        points_per_question: pointsPerQuestion,
+        total_no_of_questions: totalQuestions,
+        marked_out_of: markedOutOf === "" ? null : Number(markedOutOf),
       });
       await saveAnswers(templateId, answer_content);
       navigation.goBack();
@@ -206,6 +304,7 @@ export default function TemplateEditorScreen({ route, navigation }) {
           </View>
         </View>
         <View style={styles.metaItem}><Text style={styles.metaLabel}>Prepared by (uuid)</Text><Text style={styles.metaValue}>{editorId}</Text></View>
+        <View style={styles.metaItem}><Text style={styles.metaLabel}>Page count</Text><Text style={styles.metaValue}>{pdfPages ?? "—"}</Text></View>
       </View>
 
       {/* ── Canvas ── */}
@@ -265,12 +364,12 @@ export default function TemplateEditorScreen({ route, navigation }) {
           {["rows", "cols"].map((k) => (
             <View key={k} style={styles.gridField}>
               <Text style={styles.gridLabel}>{k}</Text>
-              <TextInput style={styles.gridInput} keyboardType="number-pad" value={`${grid[k]}`}
-                onChangeText={(v) => setGrid({ ...grid, [k]: Math.max(1, Math.min(20, Number(v) || 1)) })} />
+              <TextInput style={styles.gridInput} keyboardType="number-pad" value={grid[k]}
+                onChangeText={(v) => setGrid({ ...grid, [k]: v.replace(/[^0-9]/g, "").slice(0, 2) })} />
             </View>
           ))}
           <Pressable style={[styles.smallBtn, !singleSel && styles.disabled]} onPress={makeGrid} disabled={!singleSel}>
-            <Text style={styles.smallBtnText}>Split {grid.rows}×{grid.cols}</Text>
+            <Text style={styles.smallBtnText}>Split {gridRows}×{gridCols}</Text>
           </Pressable>
         </View>
       </View>
@@ -336,8 +435,6 @@ export default function TemplateEditorScreen({ route, navigation }) {
         <Text style={styles.blockTitle}>Template details</Text>
         <Text style={styles.label}>Name *</Text>
         <TextInput style={styles.input} placeholder="Template name" value={name} onChangeText={setName} />
-        <Text style={styles.label}>Page count *</Text>
-        <TextInput style={styles.input} placeholder="e.g. 4  (pages in the PDF)" keyboardType="number-pad" value={`${pageCount}`} onChangeText={setPageCount} />
         <Text style={styles.label}>Book *</Text>
         <Pressable style={styles.input} onPress={() => setBookOpen((o) => !o)}>
           <Text style={bookName ? styles.readonlyText : styles.placeholderText}>{bookName || "Select a book..."}</Text>
@@ -347,24 +444,133 @@ export default function TemplateEditorScreen({ route, navigation }) {
             <TextInput style={styles.dropdownSearch} placeholder="Search books..." value={bookQuery} onChangeText={setBookQuery} autoFocus autoCapitalize="none" />
             {filteredBooks.map((b) => (
               <Pressable key={b.book_id} style={styles.dropdownItem} onPress={() => selectBook(b)}>
-                <Text>{b.book_name}</Text>
+                <Text>{formatBook(b)}</Text>
               </Pressable>
             ))}
             {filteredBooks.length === 0 && <Text style={styles.dropdownEmpty}>No books match.</Text>}
           </View>
         )}
+
+        <Text style={styles.label}>Chapter *</Text>
+        <Pressable
+          style={[styles.input, !bookId && styles.disabledInput]}
+          onPress={() => bookId && setChapterOpen((o) => !o)}
+          disabled={!bookId}
+        >
+          <Text style={selectedChapter ? styles.readonlyText : styles.placeholderText}>
+            {selectedChapter ? formatChapter(selectedChapter) : bookId ? "Select a chapter..." : "Select a book first"}
+          </Text>
+        </Pressable>
+        {chapterOpen && (
+          <View style={styles.dropdown}>
+            {chapters.map((c) => (
+              <Pressable key={c.chapter_no} style={styles.dropdownItem} onPress={() => selectChapter(c)}>
+                <Text>{formatChapter(c)}</Text>
+              </Pressable>
+            ))}
+            {chapters.length === 0 && <Text style={styles.dropdownEmpty}>This book has no chapters yet.</Text>}
+          </View>
+        )}
+
+        <View style={styles.fieldRow}>
+          <View style={styles.fieldHalf}>
+            <Text style={styles.label}>Exercise *</Text>
+            <Pressable
+              style={[styles.input, !selectedChapter && styles.disabledInput]}
+              onPress={() => selectedChapter && setExerciseOpen((o) => !o)}
+              disabled={!selectedChapter}
+            >
+              <Text style={selectedExercise ? styles.readonlyText : styles.placeholderText}>
+                {selectedExercise ? selectedExercise.exercise_no : selectedChapter ? "Select an exercise..." : "Select a chapter first"}
+              </Text>
+            </Pressable>
+            {exerciseOpen && (
+              <View style={styles.dropdown}>
+                {exercisesForChapter.map((e) => (
+                  <Pressable key={e.exercise_no} style={styles.dropdownItem} onPress={() => selectExercise(e)}>
+                    <Text>{e.exercise_no}</Text>
+                  </Pressable>
+                ))}
+                {exercisesForChapter.length === 0 && <Text style={styles.dropdownEmpty}>This chapter has no exercises yet.</Text>}
+              </View>
+            )}
+          </View>
+          <View style={styles.fieldHalf}>
+            <Text style={styles.label}>Page no.(s) *</Text>
+            <Pressable
+              style={[styles.input, !selectedExercise && styles.disabledInput]}
+              onPress={() => selectedExercise && setPagesOpen((o) => !o)}
+              disabled={!selectedExercise}
+            >
+              <Text style={selectedPages.length ? styles.readonlyText : styles.placeholderText}>
+                {selectedPages.length ? selectedPages.join(", ") : selectedExercise ? "Select pages..." : "Select an exercise first"}
+              </Text>
+            </Pressable>
+            {pagesOpen && (
+              <View style={styles.dropdown}>
+                {availablePages.map((p) => (
+                  <Pressable key={p} style={styles.dropdownItem} onPress={() => togglePage(p)}>
+                    <Text>{selectedPages.includes(p) ? "☑" : "☐"}  {p}</Text>
+                  </Pressable>
+                ))}
+                {availablePages.length === 0 && <Text style={styles.dropdownEmpty}>This exercise has no pages listed.</Text>}
+                <Pressable style={styles.dropdownDone} onPress={() => setPagesOpen(false)}>
+                  <Text style={styles.dropdownDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        </View>
+
+        <View style={styles.fieldRow}>
+          <View style={styles.fieldHalf}>
+            <Text style={styles.label}>Target time (HH:MM:SS) *</Text>
+            <TextInput style={styles.input} placeholder="00:15:00" keyboardType="number-pad" value={targetTime}
+              onChangeText={(v) => setTargetTime(formatTargetTime(v))} />
+          </View>
+          <View style={styles.fieldHalf}>
+            <Text style={styles.label}>Marked out of</Text>
+            <TextInput style={styles.input} placeholder="120" keyboardType="decimal-pad" value={markedOutOf} onChangeText={setMarkedOutOf} />
+          </View>
+        </View>
+
+        <Text style={styles.label}>Points per question</Text>
+        <View style={styles.input}>
+          <Text style={styles.readonlyText}>
+            {pointsPerQuestion != null ? `${pointsPerQuestion.toFixed(3)} (auto — 100 ÷ total questions)` : "— (draw answer boxes first)"}
+          </Text>
+        </View>
+
+        <Text style={styles.label}>Total no. of questions</Text>
+        <View style={styles.input}>
+          <Text style={styles.readonlyText}>{totalQuestions} (auto — one per answer box drawn)</Text>
+        </View>
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <View style={styles.saveRow}>
-        <Pressable style={[styles.btn, styles.draftBtn]} onPress={() => save(false)} disabled={saving}>
-          <Text style={styles.draftBtnText}>{saving ? "…" : "Save"}</Text>
-        </Pressable>
-        <Pressable style={[styles.btn, styles.pubBtn]} onPress={() => save(true)} disabled={saving}>
-          <Text style={styles.pubBtnText}>{saving ? "…" : "Save and publish"}</Text>
-        </Pressable>
-      </View>
+      {confirmingPublish ? (
+        <View style={styles.confirmBlock}>
+          <Text style={styles.confirmText}>Are you sure you want to publish this template?</Text>
+          <View style={styles.saveRow}>
+            <Pressable style={[styles.btn, styles.draftBtn]} onPress={() => setConfirmingPublish(false)} disabled={saving}>
+              <Text style={styles.draftBtnText}>Cancel</Text>
+            </Pressable>
+            <Pressable style={[styles.btn, styles.pubBtn]} onPress={() => { setConfirmingPublish(false); save(true); }} disabled={saving}>
+              <Text style={styles.pubBtnText}>{saving ? "…" : "Yes, publish"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.saveRow}>
+          <Pressable style={[styles.btn, styles.draftBtn]} onPress={() => save(false)} disabled={saving}>
+            <Text style={styles.draftBtnText}>{saving ? "…" : "Save"}</Text>
+          </Pressable>
+          <Pressable style={[styles.btn, styles.pubBtn, !canPublish && styles.disabled]} onPress={() => setConfirmingPublish(true)} disabled={saving || !canPublish}>
+            <Text style={styles.pubBtnText}>Save and publish</Text>
+          </Pressable>
+        </View>
+      )}
         </View>
       </View>
     </ScrollView>
@@ -427,15 +633,22 @@ const styles = StyleSheet.create({
   boxRowLabel: { fontWeight: "600", color: "#111827" },
   boxRowKind: { fontSize: 12, fontWeight: "600", textTransform: "capitalize" },
   label: { fontSize: 13, fontWeight: "600", color: "#374151", marginTop: 12, marginBottom: 6 },
+  fieldRow: { flexDirection: "row", gap: 12 },
+  fieldHalf: { flex: 1 },
   input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, justifyContent: "center" },
   readonlyText: { fontSize: 15, color: "#374151" }, placeholderText: { fontSize: 15, color: "#9ca3af" },
+  disabledInput: { backgroundColor: "#f3f4f6", opacity: 0.6 },
   dropdown: { borderWidth: 1, borderColor: "#e5e7eb", borderRadius: 8, marginTop: 4, backgroundColor: "#fff" },
   dropdownSearch: { paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, borderBottomWidth: 1, borderBottomColor: "#e5e7eb" },
   dropdownItem: { paddingHorizontal: 14, paddingVertical: 12 },
   dropdownEmpty: { padding: 14, color: "#9ca3af" },
+  dropdownDone: { paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: 1, borderTopColor: "#e5e7eb", alignItems: "center" },
+  dropdownDoneText: { color: "#2563eb", fontWeight: "600" },
   error: { color: "#dc2626", marginTop: 16, fontSize: 14 },
   saveRow: { flexDirection: "row", gap: 12, marginTop: 20 },
   btn: { flex: 1, borderRadius: 8, paddingVertical: 14, alignItems: "center" },
   draftBtn: { backgroundColor: "#e5e7eb" }, draftBtnText: { color: "#374151", fontWeight: "600", fontSize: 15 },
   pubBtn: { backgroundColor: "#2563eb" }, pubBtnText: { color: "#fff", fontWeight: "600", fontSize: 15 },
+  confirmBlock: { marginTop: 20, padding: 14, borderRadius: 8, backgroundColor: "#fef3c7" },
+  confirmText: { color: "#92400e", fontWeight: "600", marginBottom: 10, fontSize: 14 },
 });

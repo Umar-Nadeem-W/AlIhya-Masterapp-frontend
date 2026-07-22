@@ -3,13 +3,26 @@ import { View, Text, Pressable, StyleSheet, Modal } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 
+const slugify = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
 export default function Navbar({ navigation, route }) {
-  const { user, logout } = useAuth();
+  const { user, apps, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
   let title = "AlIhya";
-  if (route?.name === "App") title = route.params?.name;
-  else if (route?.name === "TemplateEditor") title = "Edit Template";
+  if (route?.name === "App") {
+    // `name` is a nav param when arriving from the Dashboard card; on a
+    // direct URL load / refresh only the slug is in the address bar.
+    title = route.params?.name || apps.find((a) => slugify(a.app_name) === route.params?.slug)?.app_name;
+  } else if (route?.name === "TemplateEditor") title = "Edit Template";
+  else if (route?.name === "AttemptDetail") title = "Attempt";
+  else if (route?.name === "StudentReports") title = "My Reports";
+  else if (route?.name === "StudentUpload") title = "Upload New Assignment";
+  else if (route?.name === "StudentPending") title = "Pending Evaluation";
+  else if (route?.name === "TeacherNewSubmissions") title = "New Submissions";
+  else if (route?.name === "TeacherPreviousReturns") title = "Previous Returns";
+  else if (route?.name === "TeacherStudentReports") title = "Student Reports";
+  else if (route?.name === "TeacherStudentDetail") title = route.params?.studentName || "Student Report";
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -23,9 +36,23 @@ export default function Navbar({ navigation, route }) {
     logout();
   };
 
+  // Every page except Dashboard (the true home) gets a back action. Prefer
+  // popping real navigation history; if there isn't any (e.g. a hard refresh
+  // or direct URL load landed straight here with no stack behind it), fall
+  // back to Dashboard so the button is never a dead end.
+  const showBack = route?.name !== "Dashboard";
+  const handleBack = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate("Dashboard"));
+
   return (
     <View style={[styles.container, { paddingTop: insets.top + 10 }]}>
-      <Text style={styles.brand}>{title}</Text>
+      <View style={styles.left}>
+        {showBack && (
+          <Pressable style={styles.backButton} onPress={handleBack} hitSlop={10}>
+            <Text style={styles.backButtonText}>‹</Text>
+          </Pressable>
+        )}
+        <Text style={styles.brand}>{title}</Text>
+      </View>
 
       <Pressable onPress={() => setMenuOpen(true)}>
         <Text style={styles.username}>{user?.username} ▾</Text>
@@ -62,6 +89,20 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#e5e7eb",
     backgroundColor: "#fff",
+  },
+  left: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  backButton: {
+    paddingHorizontal: 4,
+  },
+  backButtonText: {
+    fontSize: 26,
+    fontWeight: "700",
+    color: "#2563eb",
+    lineHeight: 26,
   },
   brand: {
     fontSize: 18,

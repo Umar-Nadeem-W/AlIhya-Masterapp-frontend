@@ -1,8 +1,16 @@
 import { View, Text, StyleSheet } from "react-native";
 import { APP_SCREENS } from "../apps/registry";
+import { useAuth } from "../context/AuthContext";
+
+const slugify = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 export default function AppDetailScreen({ route, navigation }) {
-  const { name, slug } = route.params;
+  const { apps } = useAuth();
+  const { slug } = route.params;
+  // `name` arrives as a param when navigated from the Dashboard card; on a
+  // direct URL load / refresh only `slug` is in the address bar, so fall
+  // back to looking it up from the user's granted apps.
+  const name = route.params.name || apps.find((a) => slugify(a.app_name) === slug)?.app_name;
   const AppComponent = APP_SCREENS[slug];
 
   if (AppComponent) {

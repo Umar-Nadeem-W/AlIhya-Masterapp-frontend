@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import storage from "../api/storage";
 import client, { TOKEN_KEY } from "../api/client";
 
 const USER_KEY = "master_app_user";
@@ -15,9 +15,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     (async () => {
       const [token, storedUser, storedApps] = await Promise.all([
-        AsyncStorage.getItem(TOKEN_KEY),
-        AsyncStorage.getItem(USER_KEY),
-        AsyncStorage.getItem(APPS_KEY),
+        storage.getItem(TOKEN_KEY),
+        storage.getItem(USER_KEY),
+        storage.getItem(APPS_KEY),
       ]);
       if (token && storedUser) {
         setUser(JSON.parse(storedUser));
@@ -29,7 +29,7 @@ export function AuthProvider({ children }) {
 
   const login = async (username, password) => {
     const { data } = await client.post("/api/auth/login", { username, password });
-    await AsyncStorage.multiSet([
+    await storage.multiSet([
       [TOKEN_KEY, data.token],
       [USER_KEY, JSON.stringify(data.user)],
       [APPS_KEY, JSON.stringify(data.apps || [])],
@@ -39,7 +39,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY, APPS_KEY]);
+    await storage.multiRemove([TOKEN_KEY, USER_KEY, APPS_KEY]);
     setUser(null);
     setApps([]);
   };
